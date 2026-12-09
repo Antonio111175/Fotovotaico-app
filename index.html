@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123c35">
-<link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./manifest.webmanifest">
 <title>Fotovoltaico – Archivio</title>
 <style>
 :root{--green:#123c35;--green2:#1d6b58;--bg:#f3f6f4;--card:#fff;--line:#dce5df;--muted:#60716a;--ink:#17231e}
@@ -73,13 +73,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 <div class="grid">
 <div class="field"><label for="production">Produzione FV (kWh)</label><input id="production" type="number" step="0.01" min="0"></div>
 <div class="field"><label for="homeUse">Autoconsumo FV totale (kWh)</label><input id="homeUse" type="number" step="0.01" min="0"></div>
-<div class="field"><label for="homeTotal">Consumo totale casa (kWh)</label><input id="homeTotal" type="number" step="0.01" min="0"></div>
-<div class="field"><label for="solarToLoad">Dal solare alla casa (kWh)</label><input id="solarToLoad" type="number" step="0.01" min="0"></div>
 <div class="field"><label for="gridIn">Prelievo rete (kWh)</label><input id="gridIn" type="number" step="0.01" min="0"></div>
 <div class="field"><label for="gridOut">Immissione rete (kWh)</label><input id="gridOut" type="number" step="0.01" min="0"></div>
 <div class="field"><label for="batCharge">Energia caricata batteria (kWh)</label><input id="batCharge" type="number" step="0.01" min="0"></div>
 <div class="field"><label for="batDischarge">Energia scaricata batteria (kWh)</label><input id="batDischarge" type="number" step="0.01" min="0"></div>
 <div class="field"><label for="soc">Carica batteria (%)</label><input id="soc" type="number" step="0.1" min="0" max="100"></div>
+<div class="field"><label for="solarToHome">Dal solare alla casa (kWh)</label><input id="solarToHome" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="batteryToHome">Dalla batteria alla casa (kWh)</label><input id="batteryToHome" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="homeConsumption">Consumo totale casa (kWh)</label><input id="homeConsumption" type="number" step="0.01" min="0"></div>
 </div>
 <h3>Carica le due foto insieme</h3>
 <div class="photo">
@@ -89,7 +90,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
   <div id="photoPreviews" class="grid" style="margin-top:10px"></div>
   <p class="hint" id="photoCount">Nessuna foto selezionata</p>
 </div>
-<div class="notice">Seleziona le due schermate ZCS insieme e premi “Leggi le 2 foto”. La lettura automatica richiede una connessione Internet in questa versione. I dati salvati restano sul telefono; stiamo preparando anche la lettura OCR senza rete. Controlla sempre i numeri riconosciuti prima di salvarli.</div>
+<div class="notice">Seleziona le due schermate ZCS insieme e premi “Leggi le 2 foto”. La prima lettura richiede Internet per scaricare il motore OCR. Dopo il primo caricamento completo, il telefono può conservare i componenti per le letture successive offline. I dati restano sul telefono. Controlla sempre i numeri riconosciuti prima di salvarli.</div>
 <div class="actions"><button class="primary" id="readPhotos" type="button">🔎 Leggi le 2 foto</button></div>
 <p class="hint" id="ocrStatus" aria-live="polite">In attesa delle due foto.</p>
 <div id="ocrReview" class="card" style="display:none;background:#f3f6fa;margin-top:10px">
@@ -141,11 +142,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 </div>
 <div class="card"><h2>Archivio mensile</h2><p class="hint">I dati sono salvati in questo browser sul dispositivo. Puoi inserire mesi passati o futuri.</p><div id="records"></div><div class="actions"><button class="secondary" id="export">Backup completo (JSON)</button><button class="secondary" id="exportXlsx">Esporta Excel (.xlsx)</button><button class="secondary" id="exportPdf">Esporta PDF</button><label class="secondary" style="display:inline-flex;align-items:center">Importa backup <input id="importFile" type="file" accept="application/json" style="display:none"></label></div></div>
 </section>
-<footer>Versione di prova · Archivio locale nel browser · Backup JSON · Excel e PDF disponibili.</footer>
+<footer>App installabile · Dati salvati sul telefono · Backup JSON · Excel e PDF.</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const fieldsPv=['production','homeUse','homeTotal','solarToLoad','gridIn','gridOut','batCharge','batDischarge','soc'];
+const fieldsPv=['production','homeUse','gridIn','gridOut','batCharge','batDischarge','soc','solarToHome','batteryToHome','homeConsumption'];
 const storeKey='fotovoltaico_demo_v1';
 let data=JSON.parse(localStorage.getItem(storeKey)||'{"pv":{},"bills":{},"refunds":{}}');
 if(!data.refunds)data.refunds={};
@@ -192,77 +193,58 @@ function normalizeOcrNumber(s){
   if(!s) return null;
   let v=String(s).replace(/[^\d.,]/g,'');
   if(!v) return null;
-  // Nei display ZCS la virgola è il separatore decimale; il punto può essere migliaia.
   if(v.includes(',') && v.includes('.')) v=v.replace(/\./g,'').replace(',','.');
   else if(v.includes(',')) v=v.replace(',','.');
   else if((v.match(/\./g)||[]).length>1) v=v.replace(/\./g,'');
   const n=Number(v);
   return Number.isFinite(n)?n:null;
 }
-function ocrLines(text){return text.split(/\n+/).map(s=>s.trim()).filter(Boolean)}
-function parseOcrNumber(s){
-  if(!s)return null;
-  let v=String(s).replace(/[^0-9.,]/g,'');
-  if(!v)return null;
-  if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');
-  else if(v.includes(','))v=v.replace(',','.');
-  const n=Number(v);return Number.isFinite(n)?n:null;
+function numbersInLine(line){
+  return (String(line||'').match(/\d{1,6}(?:[.,]\d{1,3})?/g)||[])
+    .map(normalizeOcrNumber).filter(n=>n!==null);
 }
-function numericTokens(line){return (line.match(/[0-9]+(?:[.,][0-9]+)?/g)||[]).filter(x=>!String(line).includes('%')||false).map(parseOcrNumber).filter(x=>x!==null);}
-function valueAfterLabel(lines,regexes){
-  for(let i=0;i<lines.length;i++)if(regexes.some(r=>r.test(lines[i].toLowerCase()))){
-    for(let j=i+1;j<Math.min(lines.length,i+5);j++){if(lines[j].includes('%'))continue;const n=numericTokens(lines[j]);if(n.length)return n[0];}
-  }return null;
-}
-function valueBeforeLabel(lines,regexes){
-  for(let i=0;i<lines.length;i++)if(regexes.some(r=>r.test(lines[i].toLowerCase()))){
-    const same=numericTokens(lines[i]);if(same.length)return same[0];
-    for(let j=i-1;j>=Math.max(0,i-4);j--){if(lines[j].includes('%'))continue;const n=numericTokens(lines[j]);if(n.length)return n[n.length-1];}
-  }return null;
-}
-function valueNearLabel(lines,regexes){return valueBeforeLabel(lines,regexes) ?? valueAfterLabel(lines,regexes);}
-function detectZcsMonth(text){
-  const t=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const months={gennaio:'01',febbraio:'02',marzo:'03',aprile:'04',maggio:'05',giugno:'06',luglio:'07',agosto:'08',settembre:'09',ottobre:'10',novembre:'11',dicembre:'12'};
-  for(const [name,mm] of Object.entries(months)){
-    const re=new RegExp('\\b'+name+'\\s+(20\\d{2})\\b','i');const m=t.match(re);
-    if(m)return m[1]+'-'+mm;
-  }
-  const numeric=t.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])\b/);
-  return numeric?numeric[1]+'-'+String(numeric[2]).padStart(2,'0'):null;
-}
-function pairedValues(lines,labelA,labelB){
+function findNearLabel(text, patterns, radius=3){
+  const lines=String(text).split(/\n+/).map(x=>x.trim()).filter(Boolean);
   for(let i=0;i<lines.length;i++){
-    const low=lines[i].toLowerCase();
-    if(labelA.test(low)&&labelB.test(low)){
-      for(let j=i-1;j>=Math.max(0,i-4);j--){
-        if(lines[j].includes('%'))continue;
-        const nums=numericTokens(lines[j]);
-        if(nums.length>=2)return [nums[0],nums[1]];
+    if(!patterns.some(p=>p.test(lines[i].toLowerCase()))) continue;
+    // The ZCS app can print the value immediately before OR after its label.
+    for(let d=0;d<=radius;d++){
+      const candidates=d===0?[i]:[i-d,i+d];
+      for(const j of candidates){
+        if(j<0||j>=lines.length) continue;
+        const nums=numbersInLine(lines[j]);
+        if(nums.length) return nums[0];
       }
     }
   }
-  return [null,null];
+  return null;
+}
+function findValueBeforeOrAfterLabel(text, patterns, radius=8){
+  return findNearLabel(text,patterns,radius);
 }
 function proposeOcrFields(text){
-  const lines=ocrLines(text), vals={};
-  [vals.solarToLoad,vals.batDischarge]=pairedValues(lines,/da solare/,/da batteria/);
-  [vals.homeUse,vals.gridOut]=pairedValues(lines,/autoconsumo/,/immessa/);
-  vals.production=valueAfterLabel(lines,[/produzione totale/,/produzione fv/,/energia prodotta/]);
-  vals.homeTotal=valueAfterLabel(lines,[/consumo totale/]);
-  vals.gridIn=valueNearLabel(lines,[/dalla rete/,/prelievo rete/,/energia acquistata/]);
-  if(vals.solarToLoad==null)vals.solarToLoad=valueNearLabel(lines,[/da solare/,/dal sole/]);
-  if(vals.batDischarge==null)vals.batDischarge=valueNearLabel(lines,[/da batteria/,/energia scaricata/,/scaricata batteria/]);
-  // Non usare il titolo 'Autoconsumo / Autoproduzione' come se fosse il dato numerico.
-  if(vals.gridOut==null)vals.gridOut=valueNearLabel(lines,[/immessa/,/immessa in rete/,/energia ceduta/]);
-  vals.batCharge=valueNearLabel(lines,[/energia caricata/,/caricata batteria/,/carica batteria/]);
-  vals.soc=valueNearLabel(lines,[/stato di carica/,/\bsoc\b/]);
-  // La schermata iniziale può tagliare il grafico della produzione: scarta
-  // letture assurde dovute a icone o percentuali vicine all'etichetta.
-  if(vals.production!=null&&vals.production<10)vals.production=null;
-  if(vals.homeUse!=null&&vals.homeUse<10)vals.homeUse=null;
-  if(vals.homeTotal!=null&&vals.homeTotal<10)vals.homeTotal=null;
-  return {vals,month:detectZcsMonth(text)};
+  const vals={};
+  // Prima cerchiamo le etichette specifiche mostrate nelle due schermate ZCS.
+  vals.production=findValueBeforeOrAfterLabel(text,[/produzione totale/,/produzion[ei]/,/energia prodotta/],10);
+  vals.gridOut=findValueBeforeOrAfterLabel(text,[/immessa/,/immess[ai] in rete/,/immissione rete/],4);
+  vals.gridIn=findValueBeforeOrAfterLabel(text,[/dalla rete/,/prelievo rete/,/energia dalla rete/],4);
+  vals.homeUse=findValueBeforeOrAfterLabel(text,[/autoconsumo(?!.*autoproduzione)/,/autoconsumata/],4);
+  vals.solarToHome=findValueBeforeOrAfterLabel(text,[/da solare/,/dal sole/,/energia solare/],4);
+  vals.batteryToHome=findValueBeforeOrAfterLabel(text,[/da batteria/,/dalla batteria/],4);
+  vals.homeConsumption=findValueBeforeOrAfterLabel(text,[/consumo totale/,/consumo casa/],5);
+
+  // La batteria scaricata totale non viene dedotta dal solo valore "Da batteria".
+  vals.batCharge=findValueBeforeOrAfterLabel(text,[/energia caricata batteria/,/caricata batteria/],3);
+  vals.batDischarge=findValueBeforeOrAfterLabel(text,[/energia scaricata batteria/,/scaricata batteria/],3);
+  vals.soc=findValueBeforeOrAfterLabel(text,[/stato di carica/,/soc/],2);
+
+  // Se l'etichetta "Autoconsumo" non viene letta, produzione meno immesso
+  // ricostruisce il totale FV autoconsumato (non il solo contributo solare diretto).
+  if(vals.homeUse===null && vals.production!==null && vals.gridOut!==null &&
+     vals.production>=vals.gridOut){
+    vals.homeUse=Number((vals.production-vals.gridOut).toFixed(2));
+  }
+  return {vals};
 }
 $('readPhotos').onclick=async()=>{
   const files=Array.from($('photos').files||[]);
@@ -272,9 +254,12 @@ $('readPhotos').onclick=async()=>{
   $('ocrReview').style.display='none';
   $('ocrStatus').textContent='Avvio lettura delle immagini…';
   let combined='';
-  const texts=[];
   try{
     const worker=await Tesseract.createWorker('ita+eng',1,{
+      workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
+      corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
+      langPath:'https://tessdata.projectnaptha.com/4.0.0',
+      cacheMethod:'write',
       logger:m=>{
         if(m.status==='recognizing text'){
           const pct=Math.round((m.progress||0)*100);
@@ -285,15 +270,11 @@ $('readPhotos').onclick=async()=>{
     for(let i=0;i<files.length;i++){
       $('ocrStatus').textContent='Lettura foto '+(i+1)+' di 2…';
       const result=await worker.recognize(files[i]);
-      const imageText=result.data.text||'';texts.push(imageText);combined+='\n--- FOTO '+(i+1)+' ---\n'+imageText;
+      combined+='\n--- FOTO '+(i+1)+' ---\n'+(result.data.text||'');
     }
     await worker.terminate();
-    const parsed=texts.map(proposeOcrFields);
-    const vals={};
-    const fields=['production','homeUse','homeTotal','solarToLoad','gridIn','gridOut','batCharge','batDischarge','soc'];
-    fields.forEach(id=>{vals[id]=null;for(let i=parsed.length-1;i>=0;i--){if(parsed[i].vals[id]!==null&&parsed[i].vals[id]!==undefined){vals[id]=parsed[i].vals[id];break;}}});
-    const month=parsed.map(x=>x.month).find(Boolean)||null;
-    if(month){$('monthPv').value=month;}
+    const {vals}=proposeOcrFields(combined);
+    const fields=['production','homeUse','gridIn','gridOut','batCharge','batDischarge','soc','solarToHome','batteryToHome','homeConsumption'];
     let found=0;
     fields.forEach(id=>{
       if(vals[id]!==null && vals[id]!==undefined){
@@ -304,7 +285,7 @@ $('readPhotos').onclick=async()=>{
     $('ocrText').textContent=combined.trim()||'Nessun testo leggibile.';
     $('ocrReview').style.display='block';
     $('ocrStatus').textContent=found
-      ? 'Lettura terminata: '+found+' campi proposti'+(month?' per '+month:'')+'. Controllali e correggili se necessario.'
+      ? 'Lettura terminata: '+found+' campi proposti. Controllali e correggili se necessario.'
       : 'Lettura terminata, ma non ho riconosciuto con sicurezza i valori. Inseriscili manualmente e controlla il testo qui sotto.';
     if(!found) alert('Non sono riuscito a riconoscere i valori con sufficiente sicurezza. Le foto sono state lette, ma devi controllare il testo e inserire i dati manualmente.');
   }catch(err){
@@ -335,7 +316,7 @@ box.innerHTML='';
 if(!months.length)box.innerHTML='<p class="hint">Nessun mese ancora registrato.</p>';
 months.forEach(m=>{
  let p=data.pv[m],b=data.bills[m],el=document.createElement('div');el.className='entry';let bits=[];
- if(p)bits.push('Produzione '+fmt(p.production,' kWh')+' · Autoconsumo FV <span class="value-yellow">'+fmt(p.homeUse,' kWh')+'</span> · Consumo casa '+fmt(p.homeTotal,' kWh')+' · Dal solare '+fmt(p.solarToLoad,' kWh')+' · Prelievo rete <span class="value-red">'+fmt(p.gridIn,' kWh')+'</span> · Immissione '+fmt(p.gridOut,' kWh')+' · Batteria '+fmt(p.soc,'%'));
+ if(p)bits.push('Produzione '+fmt(p.production,' kWh')+' · Autoconsumo <span class="value-yellow">'+fmt(p.homeUse,' kWh')+'</span> · Prelievo rete <span class="value-red">'+fmt(p.gridIn,' kWh')+'</span> · Immissione '+fmt(p.gridOut,' kWh')+' · Dal solare alla casa '+fmt(p.solarToHome,' kWh')+' · Dalla batteria alla casa '+fmt(p.batteryToHome,' kWh')+' · Consumo casa '+fmt(p.homeConsumption,' kWh')+' · Batteria '+fmt(p.soc,'%'));
  if(b)bits.push('Bolletta: '+fmt(b.use,' kWh')+' · '+fmt(b.total,' €')+' · '+fmt(b.kwh,' €/kWh'));
  if(p&&p.homeUse!=null&&b&&b.kwh!=null){let saving=p.homeUse*b.kwh;bits.push('<strong>Risparmio stimato autoconsumo: '+saving.toFixed(2)+' €</strong> ('+p.homeUse+' kWh × '+b.kwh+' €/kWh)')}
  const year=m.slice(0,4),month=m.slice(5,7),r=data.refunds[year];
@@ -360,10 +341,16 @@ box.querySelectorAll('[data-del]').forEach(btn=>btn.onclick=()=>{if(confirm('Eli
 }
 
 $('export').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-fotovoltaico.json';a.click();URL.revokeObjectURL(a.href)};
-$('exportXlsx').onclick=()=>{if(!window.XLSX){alert('Per creare Excel serve una connessione Internet. Riprova quando sei online.');return}const months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort();const rows=months.map(m=>({Mese:m,'Produzione FV (kWh)':data.pv[m]?.production??'', 'Autoconsumo FV (kWh)':data.pv[m]?.homeUse??'', 'Consumo totale casa (kWh)':data.pv[m]?.homeTotal??'', 'Dal solare alla casa (kWh)':data.pv[m]?.solarToLoad??'', 'Prelievo rete (kWh)':data.pv[m]?.gridIn??'', 'Immissione rete (kWh)':data.pv[m]?.gridOut??'', 'Carica batteria (kWh)':data.pv[m]?.batCharge??'', 'Scarica batteria (kWh)':data.pv[m]?.batDischarge??'', 'Carica batteria (%)':data.pv[m]?.soc??'', 'Consumo bolletta (kWh)':data.bills[m]?.use??'', 'Costo bolletta (€)':data.bills[m]?.total??'', 'Costo kWh (€/kWh)':data.bills[m]?.kwh??'', 'Risparmio stimato autoconsumo (€)':(data.pv[m]?.homeUse!=null&&data.bills[m]?.kwh!=null)?Number((data.pv[m].homeUse*data.bills[m].kwh).toFixed(2)):'', 'Acconto gestore novembre (€)':m.slice(5,7)==='11'?(data.refunds[m.slice(0,4)]?.november??''):'', 'Saldo gestore giugno (€)':m.slice(5,7)==='06'?(data.refunds[m.slice(0,4)]?.june??''):''}));const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Archivio mensile');XLSX.writeFile(wb,'archivio-fotovoltaico.xlsx')};
-$('exportPdf').onclick=()=>{const months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort();let html='<h1>Archivio fotovoltaico</h1><table border="1" cellspacing="0" cellpadding="6"><tr><th>Mese</th><th>Produzione</th><th>Consumo</th><th>Prelievo</th><th>Immissione</th><th>Consumo bolletta</th><th>Costo totale</th><th>Costo kWh</th></tr>';months.forEach(m=>{let p=data.pv[m]||{},b=data.bills[m]||{};html+='<tr><td>'+m+'</td><td>'+(p.production??'')+'</td><td>'+(p.homeUse??'')+'</td><td>'+(p.gridIn??'')+'</td><td>'+(p.gridOut??'')+'</td><td>'+(b.use??'')+'</td><td>'+(b.total??'')+'</td><td>'+(b.kwh??'')+'</td></tr>'});html+='</table>';let w=window.open('','_blank');if(!w){alert('Consenti i popup in Chrome per creare il PDF.');return}w.document.write('<html><head><title>Archivio fotovoltaico</title><style>body{font:12px Arial;padding:20px}table{border-collapse:collapse;width:100%}th{background:#e8f0eb}</style></head><body>'+html+'</body></html>');w.document.close();w.focus();w.print()};
+$('exportXlsx').onclick=()=>{if(!window.XLSX){alert('Per creare Excel serve una connessione Internet. Riprova quando sei online.');return}const months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort();const rows=months.map(m=>({Mese:m,'Produzione FV (kWh)':data.pv[m]?.production??'', 'Autoconsumo FV totale (kWh)':data.pv[m]?.homeUse??'', 'Prelievo rete (kWh)':data.pv[m]?.gridIn??'', 'Immissione rete (kWh)':data.pv[m]?.gridOut??'', 'Carica batteria (kWh)':data.pv[m]?.batCharge??'', 'Scarica batteria (kWh)':data.pv[m]?.batDischarge??'', 'Carica batteria (%)':data.pv[m]?.soc??'', 'Dal solare alla casa (kWh)':data.pv[m]?.solarToHome??'', 'Dalla batteria alla casa (kWh)':data.pv[m]?.batteryToHome??'', 'Consumo totale casa (kWh)':data.pv[m]?.homeConsumption??'', 'Consumo bolletta (kWh)':data.bills[m]?.use??'', 'Costo bolletta (€)':data.bills[m]?.total??'', 'Costo kWh (€/kWh)':data.bills[m]?.kwh??'', 'Risparmio stimato autoconsumo (€)':(data.pv[m]?.homeUse!=null&&data.bills[m]?.kwh!=null)?Number((data.pv[m].homeUse*data.bills[m].kwh).toFixed(2)):'', 'Acconto gestore novembre (€)':m.slice(5,7)==='11'?(data.refunds[m.slice(0,4)]?.november??''):'', 'Saldo gestore giugno (€)':m.slice(5,7)==='06'?(data.refunds[m.slice(0,4)]?.june??''):''}));const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Archivio mensile');XLSX.writeFile(wb,'archivio-fotovoltaico.xlsx')};
+$('exportPdf').onclick=()=>{const months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort();let html='<h1>Archivio fotovoltaico</h1><table border="1" cellspacing="0" cellpadding="6"><tr><th>Mese</th><th>Produzione</th><th>Autoconsumo FV totale</th><th>Prelievo</th><th>Immissione</th><th>Dal solare alla casa</th><th>Dalla batteria alla casa</th><th>Consumo totale casa</th><th>Consumo bolletta</th><th>Costo totale</th><th>Costo kWh</th></tr>';months.forEach(m=>{let p=data.pv[m]||{},b=data.bills[m]||{};html+='<tr><td>'+m+'</td><td>'+(p.production??'')+'</td><td>'+(p.homeUse??'')+'</td><td>'+(p.gridIn??'')+'</td><td>'+(p.gridOut??'')+'</td><td>'+(p.solarToHome??'')+'</td><td>'+(p.batteryToHome??'')+'</td><td>'+(p.homeConsumption??'')+'</td><td>'+(b.use??'')+'</td><td>'+(b.total??'')+'</td><td>'+(b.kwh??'')+'</td></tr>'});html+='</table>';let w=window.open('','_blank');if(!w){alert('Consenti i popup in Chrome per creare il PDF.');return}w.document.write('<html><head><title>Archivio fotovoltaico</title><style>body{font:12px Arial;padding:20px}table{border-collapse:collapse;width:100%}th{background:#e8f0eb}</style></head><body>'+html+'</body></html>');w.document.close();w.focus();w.print()};
 $('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let incoming=JSON.parse(await f.text());if(incoming.pv&&incoming.bills){data=incoming;persist();renderRecords();alert('Backup importato')}else alert('File backup non valido')}catch{alert('Impossibile leggere il backup')}};
 renderRecords();
-if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker non registrato',e)));}
+renderDashboard();
+// La registrazione PWA avviene solo su GitHub Pages/HTTPS (non aprendo il file direttamente).
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker non registrato:',err));
+  });
+}
 </script>
 </body></html>
