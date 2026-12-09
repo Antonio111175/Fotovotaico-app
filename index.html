@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123c35">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Fotovoltaico – Archivio</title>
+<style>
+:root{--green:#123c35;--green2:#1d6b58;--bg:#f3f6f4;--card:#fff;--line:#dce5df;--muted:#60716a;--ink:#17231e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--green);color:white;padding:22px 18px 18px}header h1{font-size:22px;margin:0 0 5px}header p{margin:0;color:#d4e5dd;font-size:13px}
+main{max-width:760px;margin:auto;padding:16px}.tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}.tab{border:1px solid var(--line);background:white;color:var(--green);border-radius:999px;padding:10px 14px;font-weight:650}.tab.active{background:var(--green);color:white}
+.panel{display:none}.panel.active{display:block}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #173a2910}
+h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 9px}.hint{color:var(--muted);font-size:13px;line-height:1.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}.field label{font-size:13px;color:var(--muted);font-weight:650}.field input,.field select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:white;color:var(--ink)}
+button{cursor:pointer;font:inherit}.primary{background:var(--green2);color:white;border:0;border-radius:11px;padding:12px 16px;font-weight:700}.secondary{background:white;color:var(--green);border:1px solid var(--line);border-radius:11px;padding:10px 13px;font-weight:650}.danger{background:#fff1ef;color:#a52d20;border:1px solid #f1d0ca;border-radius:9px;padding:7px 10px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.photo{border:1px dashed #a9bbb0;border-radius:12px;padding:12px;margin:9px 0}.photo input{max-width:100%;font-size:13px}.preview{max-width:100%;max-height:160px;display:block;margin-top:8px;border-radius:8px}
+.voice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#eef5f1;border-radius:12px;padding:12px;margin-bottom:12px}.voice button{border:0;background:var(--green);color:white;border-radius:50px;padding:10px 14px;font-weight:700}.voice small{color:var(--muted)}
+.entry{border:1px solid var(--line);border-radius:12px;padding:12px;margin:9px 0}.entry strong{display:block}.entry .meta{font-size:13px;color:var(--muted);margin:4px 0 8px}\n.value-green{color:#16803c;background:#e8f6ec;padding:2px 6px;border-radius:6px;font-weight:750}.value-yellow{color:#806000;background:#fff4bf;padding:2px 6px;border-radius:6px;font-weight:750}.value-red{color:#c62828;background:#ffebeb;padding:2px 6px;border-radius:6px;font-weight:750}
+.notice{background:#fff8e7;border:1px solid #efdfb2;padding:11px;border-radius:10px;font-size:13px;color:#66501b;line-height:1.45}
+.stat{background:#eef5f1;border-radius:14px;padding:14px;min-height:98px;border:1px solid #dce8e0}.stat b{font-size:21px;display:block;margin-top:7px;overflow-wrap:anywhere}.stat span{font-size:12px;color:var(--muted);font-weight:650}.stat.yellow{background:#fff7d6;border-color:#f0df9b}.stat.red{background:#fff0ef;border-color:#f2d0cc}.stat.green{background:#eaf7ed;border-color:#cce8d2}.stat.cost{background:#f0f2f7;border-color:#dce1ea}.dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dashboard-title{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 10px}.dashboard-total{font-size:27px!important}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.field input{padding:11px 9px}.card{padding:14px}.stat{padding:11px;min-height:88px}.stat b{font-size:18px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+<header><h1>☀️ Impianto fotovoltaico</h1><p>Riepilogo generale dell'impianto e dei costi</p></header>
+<main>
+<div class="tabs">
+<button class="tab active" data-tab="riepilogo">Riepilogo</button>
+<button class="tab" data-tab="impianto">Impianto</button>
+<button class="tab" data-tab="bolletta">Bolletta</button>
+<button class="tab" data-tab="archivio">Archivio</button>
+</div>
+
+<section id="riepilogo" class="panel active">
+<div class="card">
+<h2>Riepilogo generale</h2>
+<p class="hint">Totali calcolati sommando tutti i mesi presenti nell'archivio.</p>
+<div class="dashboard-grid">
+<div class="stat"><span>Produzione totale</span><b id="dashProduction">0,00 kWh</b></div>
+<div class="stat"><span>Corrente esportata</span><b id="dashExport">0,00 kWh</b></div>
+<div class="stat red"><span>Corrente importata</span><b id="dashImport">0,00 kWh</b></div>
+<div class="stat yellow"><span>Autoconsumo</span><b id="dashSelf">0,00 kWh</b></div>
+<div class="stat"><span>kWh bollette</span><b id="dashBillKwh">0,00 kWh</b></div>
+</div>
+</div>
+<div class="card">
+<h2>Riepilogo dei costi</h2>
+<div class="dashboard-grid">
+<div class="stat cost"><span>Totale bollette pagate</span><b id="dashCosts" class="dashboard-total">0,00 €</b></div>
+<div class="stat green"><span>Rimborso GSE</span><b id="dashGse" class="dashboard-total">0,00 €</b></div>
+<div class="stat green"><span>Totale risparmio</span><b id="dashSavings" class="dashboard-total">0,00 €</b></div>
+</div>
+<p class="hint" style="margin-top:12px">Il risparmio comprende il valore stimato dell'autoconsumo e gli accrediti del gestore (acconto di novembre e saldo di giugno).</p>
+</div>
+</section>
+
+<section id="impianto" class="panel">
+<div class="card">
+<h2>Inserimento mensile – impianto</h2>
+<div class="field"><label for="monthPv">Mese di riferimento</label><input id="monthPv" type="month"></div>
+<div class="voice">
+<button type="button" id="voicePv">🎙️ Dettatura</button>
+<div><b>Puoi dettare i valori</b><br><small>Es.: “produzione 4500, consumo 1530, prelievo 350”</small></div>
+</div>
+<div class="field"><label for="pvSpeech">Testo riconosciuto / comando vocale</label><input id="pvSpeech" placeholder="I valori riconosciuti appariranno qui"></div>
+<div class="grid">
+<div class="field"><label for="production">Produzione FV (kWh)</label><input id="production" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="homeUse">Autoconsumo FV totale (kWh)</label><input id="homeUse" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="homeTotal">Consumo totale casa (kWh)</label><input id="homeTotal" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="solarToLoad">Dal solare alla casa (kWh)</label><input id="solarToLoad" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="gridIn">Prelievo rete (kWh)</label><input id="gridIn" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="gridOut">Immissione rete (kWh)</label><input id="gridOut" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="batCharge">Energia caricata batteria (kWh)</label><input id="batCharge" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="batDischarge">Energia scaricata batteria (kWh)</label><input id="batDischarge" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="soc">Carica batteria (%)</label><input id="soc" type="number" step="0.1" min="0" max="100"></div>
+</div>
+<h3>Carica le due foto insieme</h3>
+<div class="photo">
+  <label><b>Seleziona contemporaneamente le 2 foto</b><br>
+    <input id="photos" type="file" accept="image/*" multiple>
+  </label>
+  <div id="photoPreviews" class="grid" style="margin-top:10px"></div>
+  <p class="hint" id="photoCount">Nessuna foto selezionata</p>
+</div>
+<div class="notice">Seleziona le due schermate ZCS insieme e premi “Leggi le 2 foto”. La lettura automatica richiede una connessione Internet in questa versione. I dati salvati restano sul telefono; stiamo preparando anche la lettura OCR senza rete. Controlla sempre i numeri riconosciuti prima di salvarli.</div>
+<div class="actions"><button class="primary" id="readPhotos" type="button">🔎 Leggi le 2 foto</button></div>
+<p class="hint" id="ocrStatus" aria-live="polite">In attesa delle due foto.</p>
+<div id="ocrReview" class="card" style="display:none;background:#f3f6fa;margin-top:10px">
+  <b>Controllo dei dati letti</b>
+  <p class="hint">I valori proposti sono stati ricavati dal testo delle immagini. Se un campo è vuoto o non corretto, sistemalo manualmente prima di salvare.</p>
+  <pre id="ocrText" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:180px;overflow:auto;background:white;padding:9px;border-radius:8px"></pre>
+</div>
+<div class="actions"><button class="primary" id="savePv">Salva dati impianto</button><button class="secondary" id="clearPv">Svuota campi</button></div>
+</div>
+</section>
+
+<section id="bolletta" class="panel">
+<div class="card">
+<h2>Bolletta bimestrale</h2>
+<p class="hint">Inserisci il mese più recente coperto dalla bolletta, il consumo totale in kWh e l'importo totale. L'app divide entrambi a metà e registra automaticamente una quota nel mese precedente e una nel mese selezionato.</p>
+<div class="field"><label for="monthBill">Mese corrente (ultimo dei due mesi in bolletta)</label><input id="monthBill" type="month"></div>
+<div class="voice">
+<button type="button" id="voiceBill">🎙️ Dettatura</button>
+<div><b>Puoi dettare i due valori</b><br><small>Es.: “consumo 1530, importo 385 euro”</small></div>
+</div>
+<div class="field"><label for="billSpeech">Testo riconosciuto</label><input id="billSpeech" placeholder="I valori riconosciuti appariranno qui"></div>
+<div class="grid">
+<div class="field"><label for="billUse">Consumo totale dei due mesi (kWh)</label><input id="billUse" type="number" step="0.01" min="0" placeholder="1530"></div>
+<div class="field"><label for="billTotal">Importo totale bolletta (€)</label><input id="billTotal" type="number" step="0.01" min="0" placeholder="385"></div>
+</div>
+<div class="card" style="background:#f3f6fa;margin-top:12px">
+<b>Ripartizione automatica</b>
+<p id="billSplitPreview" class="hint">Inserisci mese, consumo e importo per vedere la ripartizione.</p>
+<div class="grid">
+<div><label>Quota per ciascun mese</label><div id="billHalfUse">— kWh</div></div>
+<div><label>Importo per ciascun mese</label><div id="billHalfTotal">— €</div></div>
+<div><label>Costo unitario calcolato</label><div id="billUnitCost">— €/kWh</div></div>
+</div>
+</div>
+<div class="actions"><button class="primary" id="saveBill">Salva i due mesi</button><button class="secondary" id="clearBill">Svuota campi</button></div>
+</div>
+</section>
+
+<section id="archivio" class="panel">
+<div class="card"><h2>Rimborsi del gestore – archivio annuale</h2>
+<p class="hint">Registra i due accrediti per ogni anno: acconto di novembre e saldo di giugno. Gli importi restano memorizzati per anno e si sommano al risparmio da autoconsumo nel riepilogo annuale.</p>
+<div class="grid">
+<div class="field"><label for="refundYear">Anno</label><input id="refundYear" type="number" min="2000" max="2100" step="1"></div>
+<div class="field"><label for="refundNovember">Acconto di novembre (€)</label><input id="refundNovember" type="number" min="0" step="0.01" placeholder="0,00"></div>
+<div class="field"><label for="refundJune">Saldo di giugno (€)</label><input id="refundJune" type="number" min="0" step="0.01" placeholder="0,00"></div>
+</div>
+<div class="actions"><button class="primary" id="saveRefunds">Salva accrediti dell'anno</button></div>
+<div id="refundYearSummary" class="hint"></div>
+</div>
+<div class="card"><h2>Archivio mensile</h2><p class="hint">I dati sono salvati in questo browser sul dispositivo. Puoi inserire mesi passati o futuri.</p><div id="records"></div><div class="actions"><button class="secondary" id="export">Backup completo (JSON)</button><button class="secondary" id="exportXlsx">Esporta Excel (.xlsx)</button><button class="secondary" id="exportPdf">Esporta PDF</button><label class="secondary" style="display:inline-flex;align-items:center">Importa backup <input id="importFile" type="file" accept="application/json" style="display:none"></label></div></div>
+</section>
+<footer>Versione di prova · Archivio locale nel browser · Backup JSON · Excel e PDF disponibili.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fieldsPv=['production','homeUse','homeTotal','solarToLoad','gridIn','gridOut','batCharge','batDischarge','soc'];
+const storeKey='fotovoltaico_demo_v1';
+let data=JSON.parse(localStorage.getItem(storeKey)||'{"pv":{},"bills":{},"refunds":{}}');
+if(!data.refunds)data.refunds={};
+function persist(){localStorage.setItem(storeKey,JSON.stringify(data));}
+function currentMonth(){return new Date().toISOString().slice(0,7)}
+$('monthPv').value=currentMonth();$('monthBill').value=currentMonth();$('refundYear').value=new Date().getFullYear();
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active');if(b.dataset.tab==='archivio')renderRecords();if(b.dataset.tab==='riepilogo')renderDashboard()}));
+function num(id){return $(id).value===''?null:Number($(id).value)}
+function savePv(){const m=$('monthPv').value;if(!m){alert('Seleziona il mese');return}let v={};fieldsPv.forEach(k=>v[k]=num(k));if(Object.values(v).every(x=>x===null)){alert('Inserisci almeno un valore');return}data.pv[m]=v;persist();alert('Dati impianto salvati per '+m);renderRecords()}
+$('savePv').onclick=savePv;
+$('clearPv').onclick=()=>{fieldsPv.forEach(k=>$(k).value='');$('pvSpeech').value=''};
+function previousMonth(ym){const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function updateBillPreview(){const m=$('monthBill').value,u=num('billUse'),t=num('billTotal');if(!m||u===null||t===null){$('billSplitPreview').textContent='Inserisci mese, consumo e importo per vedere la ripartizione.';$('billHalfUse').textContent='— kWh';$('billHalfTotal').textContent='— €';$('billUnitCost').textContent='— €/kWh';return}const prev=previousMonth(m);$('billSplitPreview').textContent='La bolletta sarà divisa tra '+prev+' (mese precedente) e '+m+' (mese selezionato).';$('billHalfUse').textContent=(u/2).toFixed(2)+' kWh';$('billHalfTotal').textContent=(t/2).toFixed(2)+' €';$('billUnitCost').textContent=(u>0?(t/u).toFixed(4):'—')+' €/kWh'}
+['monthBill','billUse','billTotal'].forEach(id=>$(id).addEventListener('input',updateBillPreview));
+$('saveBill').onclick=()=>{const m=$('monthBill').value,u=num('billUse'),t=num('billTotal');if(!m){alert('Seleziona il mese corrente della bolletta');return}if(u===null||t===null||u<=0||t<0){alert('Inserisci consumo totale e importo totale validi');return}const halfUse=Number((u/2).toFixed(2)),halfTotal=Number((t/2).toFixed(2)),unit=Number((t/u).toFixed(4)),prev=previousMonth(m);if(!confirm('Confermi la ripartizione della bolletta?\\n\\n'+prev+': '+halfUse+' kWh · '+halfTotal+' €\\n'+m+': '+halfUse+' kWh · '+halfTotal+' €\\nCosto unitario: '+unit+' €/kWh\\n\\nI dati bolletta già presenti in questi due mesi saranno sostituiti.'))return;data.bills[prev]={use:halfUse,total:halfTotal,kwh:unit,source:'bimestrale',billingMonth:m};data.bills[m]={use:halfUse,total:halfTotal,kwh:unit,source:'bimestrale',billingMonth:m};persist();alert('Bolletta ripartita e salvata nei due mesi.');renderRecords();updateBillPreview()};
+$('clearBill').onclick=()=>{['billUse','billTotal','billSpeech'].forEach(k=>$(k).value='');updateBillPreview()};
+function startVoice(target,kind){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('Dettatura vocale non disponibile in questo browser. Prova con Google Chrome aggiornato e autorizza il microfono.');return}const r=new SR();r.lang='it-IT';r.interimResults=false;r.maxAlternatives=1;r.onresult=e=>{const t=e.results[0][0].transcript;$(target).value=t;parseVoice(t,kind)};r.onerror=e=>alert('Problema con il microfono: '+e.error);r.start()}
+$('voicePv').onclick=()=>startVoice('pvSpeech','pv');$('voiceBill').onclick=()=>startVoice('billSpeech','bill');
+function extract(t,words){let low=t.toLowerCase().replace(',','.');for(const w of words){let re=new RegExp(w+'(?:\\\\s+(?:uguale|di|a))?\\\\s*(?:è|=)?\\\\s*([0-9]+(?:\\\\.[0-9]+)?)','i');let m=low.match(re);if(m)return Number(m[1])}return null}
+function parseVoice(t,kind){if(kind==='pv'){let map={production:['produzione'],homeUse:['consumo'],gridIn:['prelievo','prelievo rete'],gridOut:['immissione','immessa'],batCharge:['caricata','carica batteria'],batDischarge:['scaricata','scarica batteria'],soc:['percentuale','carica']};Object.entries(map).forEach(([id,ws])=>{let v=extract(t,ws);if(v!==null)$(id).value=v})}else{let map={billUse:['consumo','kilowattora','kwh'],billTotal:['importo','costo totale','costo','bolletta']};Object.entries(map).forEach(([id,ws])=>{let v=extract(t,ws);if(v!==null)$(id).value=v})}}
+$('photos').addEventListener('change',()=>{
+  const files=Array.from($('photos').files||[]);
+  const previews=$('photoPreviews');
+  previews.innerHTML='';
+  files.forEach((file,index)=>{
+    if(!file.type.startsWith('image/')) return;
+    const wrap=document.createElement('div');
+    const label=document.createElement('div');
+    label.className='hint';
+    label.textContent='Foto '+(index+1);
+    const img=document.createElement('img');
+    img.className='preview';
+    img.src=URL.createObjectURL(file);
+    wrap.append(label,img);
+    previews.appendChild(wrap);
+  });
+  $('photoCount').textContent=files.length===0?'Nessuna foto selezionata':files.length+' foto selezionate';
+  if(files.length!==2) $('photoCount').textContent+=' · Seleziona 2 foto per la prova';
+});
+
+// Lettura OCR delle due schermate ZCS. I risultati vengono proposti per controllo,
+// mai salvati automaticamente e mai sommati due volte.
+function normalizeOcrNumber(s){
+  if(!s) return null;
+  let v=String(s).replace(/[^\d.,]/g,'');
+  if(!v) return null;
+  // Nei display ZCS la virgola è il separatore decimale; il punto può essere migliaia.
+  if(v.includes(',') && v.includes('.')) v=v.replace(/\./g,'').replace(',','.');
+  else if(v.includes(',')) v=v.replace(',','.');
+  else if((v.match(/\./g)||[]).length>1) v=v.replace(/\./g,'');
+  const n=Number(v);
+  return Number.isFinite(n)?n:null;
+}
+function ocrLines(text){return text.split(/\n+/).map(s=>s.trim()).filter(Boolean)}
+function parseOcrNumber(s){
+  if(!s)return null;
+  let v=String(s).replace(/[^0-9.,]/g,'');
+  if(!v)return null;
+  if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');
+  else if(v.includes(','))v=v.replace(',','.');
+  const n=Number(v);return Number.isFinite(n)?n:null;
+}
+function numericTokens(line){return (line.match(/[0-9]+(?:[.,][0-9]+)?/g)||[]).filter(x=>!String(line).includes('%')||false).map(parseOcrNumber).filter(x=>x!==null);}
+function valueAfterLabel(lines,regexes){
+  for(let i=0;i<lines.length;i++)if(regexes.some(r=>r.test(lines[i].toLowerCase()))){
+    for(let j=i+1;j<Math.min(lines.length,i+5);j++){if(lines[j].includes('%'))continue;const n=numericTokens(lines[j]);if(n.length)return n[0];}
+  }return null;
+}
+function valueBeforeLabel(lines,regexes){
+  for(let i=0;i<lines.length;i++)if(regexes.some(r=>r.test(lines[i].toLowerCase()))){
+    const same=numericTokens(lines[i]);if(same.length)return same[0];
+    for(let j=i-1;j>=Math.max(0,i-4);j--){if(lines[j].includes('%'))continue;const n=numericTokens(lines[j]);if(n.length)return n[n.length-1];}
+  }return null;
+}
+function valueNearLabel(lines,regexes){return valueBeforeLabel(lines,regexes) ?? valueAfterLabel(lines,regexes);}
+function detectZcsMonth(text){
+  const t=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const months={gennaio:'01',febbraio:'02',marzo:'03',aprile:'04',maggio:'05',giugno:'06',luglio:'07',agosto:'08',settembre:'09',ottobre:'10',novembre:'11',dicembre:'12'};
+  for(const [name,mm] of Object.entries(months)){
+    const re=new RegExp('\\b'+name+'\\s+(20\\d{2})\\b','i');const m=t.match(re);
+    if(m)return m[1]+'-'+mm;
+  }
+  const numeric=t.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])\b/);
+  return numeric?numeric[1]+'-'+String(numeric[2]).padStart(2,'0'):null;
+}
+function pairedValues(lines,labelA,labelB){
+  for(let i=0;i<lines.length;i++){
+    const low=lines[i].toLowerCase();
+    if(labelA.test(low)&&labelB.test(low)){
+      for(let j=i-1;j>=Math.max(0,i-4);j--){
+        if(lines[j].includes('%'))continue;
+        const nums=numericTokens(lines[j]);
+        if(nums.length>=2)return [nums[0],nums[1]];
+      }
+    }
+  }
+  return [null,null];
+}
+function proposeOcrFields(text){
+  const lines=ocrLines(text), vals={};
+  [vals.solarToLoad,vals.batDischarge]=pairedValues(lines,/da solare/,/da batteria/);
+  [vals.homeUse,vals.gridOut]=pairedValues(lines,/autoconsumo/,/immessa/);
+  vals.production=valueAfterLabel(lines,[/produzione totale/,/produzione fv/,/energia prodotta/]);
+  vals.homeTotal=valueAfterLabel(lines,[/consumo totale/]);
+  vals.gridIn=valueNearLabel(lines,[/dalla rete/,/prelievo rete/,/energia acquistata/]);
+  if(vals.solarToLoad==null)vals.solarToLoad=valueNearLabel(lines,[/da solare/,/dal sole/]);
+  if(vals.batDischarge==null)vals.batDischarge=valueNearLabel(lines,[/da batteria/,/energia scaricata/,/scaricata batteria/]);
+  // Non usare il titolo 'Autoconsumo / Autoproduzione' come se fosse il dato numerico.
+  if(vals.gridOut==null)vals.gridOut=valueNearLabel(lines,[/immessa/,/immessa in rete/,/energia ceduta/]);
+  vals.batCharge=valueNearLabel(lines,[/energia caricata/,/caricata batteria/,/carica batteria/]);
+  vals.soc=valueNearLabel(lines,[/stato di carica/,/\bsoc\b/]);
+  // La schermata iniziale può tagliare il grafico della produzione: scarta
+  // letture assurde dovute a icone o percentuali vicine all'etichetta.
+  if(vals.production!=null&&vals.production<10)vals.production=null;
+  if(vals.homeUse!=null&&vals.homeUse<10)vals.homeUse=null;
+  if(vals.homeTotal!=null&&vals.homeTotal<10)vals.homeTotal=null;
+  return {vals,month:detectZcsMonth(text)};
+}
+$('readPhotos').onclick=async()=>{
+  const files=Array.from($('photos').files||[]);
+  if(files.length!==2){alert('Seleziona esattamente 2 foto insieme prima di avviare la lettura.');return}
+  if(!window.Tesseract){alert('Lettore OCR non caricato. Controlla la connessione Internet e ricarica la pagina.');return}
+  $('readPhotos').disabled=true;
+  $('ocrReview').style.display='none';
+  $('ocrStatus').textContent='Avvio lettura delle immagini…';
+  let combined='';
+  const texts=[];
+  try{
+    const worker=await Tesseract.createWorker('ita+eng',1,{
+      logger:m=>{
+        if(m.status==='recognizing text'){
+          const pct=Math.round((m.progress||0)*100);
+          $('ocrStatus').textContent='Lettura in corso: '+pct+'%';
+        }
+      }
+    });
+    for(let i=0;i<files.length;i++){
+      $('ocrStatus').textContent='Lettura foto '+(i+1)+' di 2…';
+      const result=await worker.recognize(files[i]);
+      const imageText=result.data.text||'';texts.push(imageText);combined+='\n--- FOTO '+(i+1)+' ---\n'+imageText;
+    }
+    await worker.terminate();
+    const parsed=texts.map(proposeOcrFields);
+    const vals={};
+    const fields=['production','homeUse','homeTotal','solarToLoad','gridIn','gridOut','batCharge','batDischarge','soc'];
+    fields.forEach(id=>{vals[id]=null;for(let i=parsed.length-1;i>=0;i--){if(parsed[i].vals[id]!==null&&parsed[i].vals[id]!==undefined){vals[id]=parsed[i].vals[id];break;}}});
+    const month=parsed.map(x=>x.month).find(Boolean)||null;
+    if(month){$('monthPv').value=month;}
+    let found=0;
+    fields.forEach(id=>{
+      if(vals[id]!==null && vals[id]!==undefined){
+        $(id).value=vals[id];
+        found++;
+      }
+    });
+    $('ocrText').textContent=combined.trim()||'Nessun testo leggibile.';
+    $('ocrReview').style.display='block';
+    $('ocrStatus').textContent=found
+      ? 'Lettura terminata: '+found+' campi proposti'+(month?' per '+month:'')+'. Controllali e correggili se necessario.'
+      : 'Lettura terminata, ma non ho riconosciuto con sicurezza i valori. Inseriscili manualmente e controlla il testo qui sotto.';
+    if(!found) alert('Non sono riuscito a riconoscere i valori con sufficiente sicurezza. Le foto sono state lette, ma devi controllare il testo e inserire i dati manualmente.');
+  }catch(err){
+    $('ocrStatus').textContent='Errore durante la lettura OCR.';
+    alert('La lettura non è riuscita: '+(err?.message||err)+'. Verifica la connessione Internet e riprova.');
+  }finally{
+    $('readPhotos').disabled=false;
+  }
+};
+$('saveRefunds').onclick=()=>{const y=String($('refundYear').value),n=num('refundNovember'),j=num('refundJune');if(!/^\d{4}$/.test(y)||Number(y)<2000||Number(y)>2100){alert('Inserisci un anno valido');return}if(n===null&&j===null){alert('Inserisci almeno uno dei due accrediti');return}if((n!==null&&n<0)||(j!==null&&j<0)){alert('Gli importi non possono essere negativi');return}data.refunds[y]={november:n??0,june:j??0};persist();alert('Accrediti salvati per il '+y);renderRecords()};
+$('refundYear').addEventListener('change',()=>{const r=data.refunds[String($('refundYear').value)]||{};$('refundNovember').value=r.november??'';$('refundJune').value=r.june??''});
+function fmt(v,suffix=''){return v===null||v===undefined?'—':String(v).replace('.',',')+suffix}
+function euro(v){return Number(v||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
+function kwh(v){return Number(v||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' kWh'}
+function renderDashboard(){
+ const pv=Object.values(data.pv||{}),bills=Object.values(data.bills||{}),refunds=Object.values(data.refunds||{});
+ const sum=(arr,key)=>arr.reduce((t,x)=>t+Number(x?.[key]||0),0);
+ const production=sum(pv,'production'),exported=sum(pv,'gridOut'),imported=sum(pv,'gridIn'),selfUse=sum(pv,'homeUse'),billKwh=sum(bills,'use'),costs=sum(bills,'total');
+ const selfSaving=Object.keys(data.pv||{}).reduce((t,m)=>{const p=data.pv[m],b=data.bills[m];return t+(p?.homeUse!=null&&b?.kwh!=null?Number(p.homeUse)*Number(b.kwh):0)},0);
+ const credits=refunds.reduce((t,r)=>t+Number(r?.november||0)+Number(r?.june||0),0);
+ $('dashProduction').textContent=kwh(production);$('dashExport').textContent=kwh(exported);$('dashImport').textContent=kwh(imported);$('dashSelf').textContent=kwh(selfUse);$('dashBillKwh').textContent=kwh(billKwh);
+ $('dashCosts').textContent=euro(costs);$('dashGse').textContent=euro(credits);$('dashSavings').textContent=euro(selfSaving+credits);
+}
+function renderRecords(){
+let box=$('records');
+let months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort().reverse();
+box.innerHTML='';
+if(!months.length)box.innerHTML='<p class="hint">Nessun mese ancora registrato.</p>';
+months.forEach(m=>{
+ let p=data.pv[m],b=data.bills[m],el=document.createElement('div');el.className='entry';let bits=[];
+ if(p)bits.push('Produzione '+fmt(p.production,' kWh')+' · Autoconsumo FV <span class="value-yellow">'+fmt(p.homeUse,' kWh')+'</span> · Consumo casa '+fmt(p.homeTotal,' kWh')+' · Dal solare '+fmt(p.solarToLoad,' kWh')+' · Prelievo rete <span class="value-red">'+fmt(p.gridIn,' kWh')+'</span> · Immissione '+fmt(p.gridOut,' kWh')+' · Batteria '+fmt(p.soc,'%'));
+ if(b)bits.push('Bolletta: '+fmt(b.use,' kWh')+' · '+fmt(b.total,' €')+' · '+fmt(b.kwh,' €/kWh'));
+ if(p&&p.homeUse!=null&&b&&b.kwh!=null){let saving=p.homeUse*b.kwh;bits.push('<strong>Risparmio stimato autoconsumo: '+saving.toFixed(2)+' €</strong> ('+p.homeUse+' kWh × '+b.kwh+' €/kWh)')}
+ const year=m.slice(0,4),month=m.slice(5,7),r=data.refunds[year];
+ if(r&&month==='11'&&Number(r.november||0)>0)bits.push('<strong>Acconto gestore di novembre: <span class="value-green">'+Number(r.november).toFixed(2)+' €</span></strong>');
+ if(r&&month==='06'&&Number(r.june||0)>0)bits.push('<strong>Saldo gestore di giugno: <span class="value-green">'+Number(r.june).toFixed(2)+' €</span></strong>');
+ el.innerHTML='<strong>'+m+'</strong><div class="meta">'+bits.join('<br>')+'</div><button class="secondary" data-edit="'+m+'">Carica per modifica</button> <button class="danger" data-del="'+m+'">Elimina mese</button>';box.appendChild(el);
+});
+let years=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills),...Object.keys(data.refunds)])].sort().reverse();
+let summary=$('refundYearSummary');
+if(summary){
+ if(!years.length)summary.textContent='Nessun riepilogo annuale disponibile.';
+ else summary.innerHTML=years.map(y=>{
+  let solar=Object.keys(data.pv).filter(m=>m.startsWith(y+'-')).reduce((sum,m)=>{let pv=data.pv[m],bill=data.bills[m];return sum+(pv?.homeUse!=null&&bill?.kwh!=null?pv.homeUse*bill.kwh:0)},0);
+  let r=data.refunds[y]||{},nov=Number(r.november||0),jun=Number(r.june||0),refund=nov+jun,total=solar+refund;
+  return '<div class="entry"><strong>'+y+'</strong><div class="meta">Risparmio da autoconsumo: <span class="value-yellow">'+solar.toFixed(2)+' €</span><br>Acconto novembre: <span class="value-green">'+nov.toFixed(2)+' €</span><br>Saldo giugno: <span class="value-green">'+jun.toFixed(2)+' €</span><br><strong>Risparmio complessivo + accrediti: <span class="value-green">'+total.toFixed(2)+' €</span></strong></div></div>';
+ }).join('');
+}
+const selected=data.refunds[String($('refundYear').value)]||{};
+$('refundNovember').value=selected.november??'';$('refundJune').value=selected.june??'';
+box.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{let m=btn.dataset.edit;$('monthPv').value=m;$('monthBill').value=m;if(data.pv[m])fieldsPv.forEach(k=>$(k).value=data.pv[m][k]??'');if(data.bills[m]){$('billUse').value=data.bills[m].use??'';$('billTotal').value=data.bills[m].total??''}document.querySelector('[data-tab="impianto"]').click()});
+box.querySelectorAll('[data-del]').forEach(btn=>btn.onclick=()=>{if(confirm('Eliminare tutti i dati di '+btn.dataset.del+'?')){delete data.pv[btn.dataset.del];delete data.bills[btn.dataset.del];persist();renderRecords()}});
+}
+
+$('export').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-fotovoltaico.json';a.click();URL.revokeObjectURL(a.href)};
+$('exportXlsx').onclick=()=>{if(!window.XLSX){alert('Per creare Excel serve una connessione Internet. Riprova quando sei online.');return}const months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort();const rows=months.map(m=>({Mese:m,'Produzione FV (kWh)':data.pv[m]?.production??'', 'Autoconsumo FV (kWh)':data.pv[m]?.homeUse??'', 'Consumo totale casa (kWh)':data.pv[m]?.homeTotal??'', 'Dal solare alla casa (kWh)':data.pv[m]?.solarToLoad??'', 'Prelievo rete (kWh)':data.pv[m]?.gridIn??'', 'Immissione rete (kWh)':data.pv[m]?.gridOut??'', 'Carica batteria (kWh)':data.pv[m]?.batCharge??'', 'Scarica batteria (kWh)':data.pv[m]?.batDischarge??'', 'Carica batteria (%)':data.pv[m]?.soc??'', 'Consumo bolletta (kWh)':data.bills[m]?.use??'', 'Costo bolletta (€)':data.bills[m]?.total??'', 'Costo kWh (€/kWh)':data.bills[m]?.kwh??'', 'Risparmio stimato autoconsumo (€)':(data.pv[m]?.homeUse!=null&&data.bills[m]?.kwh!=null)?Number((data.pv[m].homeUse*data.bills[m].kwh).toFixed(2)):'', 'Acconto gestore novembre (€)':m.slice(5,7)==='11'?(data.refunds[m.slice(0,4)]?.november??''):'', 'Saldo gestore giugno (€)':m.slice(5,7)==='06'?(data.refunds[m.slice(0,4)]?.june??''):''}));const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Archivio mensile');XLSX.writeFile(wb,'archivio-fotovoltaico.xlsx')};
+$('exportPdf').onclick=()=>{const months=[...new Set([...Object.keys(data.pv),...Object.keys(data.bills)])].sort();let html='<h1>Archivio fotovoltaico</h1><table border="1" cellspacing="0" cellpadding="6"><tr><th>Mese</th><th>Produzione</th><th>Consumo</th><th>Prelievo</th><th>Immissione</th><th>Consumo bolletta</th><th>Costo totale</th><th>Costo kWh</th></tr>';months.forEach(m=>{let p=data.pv[m]||{},b=data.bills[m]||{};html+='<tr><td>'+m+'</td><td>'+(p.production??'')+'</td><td>'+(p.homeUse??'')+'</td><td>'+(p.gridIn??'')+'</td><td>'+(p.gridOut??'')+'</td><td>'+(b.use??'')+'</td><td>'+(b.total??'')+'</td><td>'+(b.kwh??'')+'</td></tr>'});html+='</table>';let w=window.open('','_blank');if(!w){alert('Consenti i popup in Chrome per creare il PDF.');return}w.document.write('<html><head><title>Archivio fotovoltaico</title><style>body{font:12px Arial;padding:20px}table{border-collapse:collapse;width:100%}th{background:#e8f0eb}</style></head><body>'+html+'</body></html>');w.document.close();w.focus();w.print()};
+$('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let incoming=JSON.parse(await f.text());if(incoming.pv&&incoming.bills){data=incoming;persist();renderRecords();alert('Backup importato')}else alert('File backup non valido')}catch{alert('Impossibile leggere il backup')}};
+renderRecords();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker non registrato',e)));}
+</script>
+</body></html>
